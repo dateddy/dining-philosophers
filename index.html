@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dining Philosophers Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, exact, a lab instrument for watching contention.
+   IDEA: an audit sheet of a shared table: who holds what, who waits, and why.
+   PICTURE: the round table itself, with seats, plates and chopsticks that move to their holder.
+   COLOUR and TYPE: white and ink, warm yellow only for waiting; Manrope.
+   LAYOUT: modest title, table and controls on the first screen, status sheet and event log beneath. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#56616b,#9aa5af);
+--line:light-dark(#dfe3e7,#2c343c);--soft:light-dark(#f3f5f7,#1a2128);--hun:#ffd84a;--hunInk:#101418;--ok:light-dark(#1f7a4d,#5fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.05;margin:0 0 6px;text-wrap:balance;font-weight:800}
+h2{font-size:20px;margin:0 0 12px}
+.id{display:inline-block;background:var(--hun);color:var(--hunInk);font-weight:800;padding:2px 10px;border-radius:4px}
+.meta{color:var(--mute);margin:0 0 14px}
+.how{margin:0;padding-left:20px;max-width:72ch}.how li{margin:2px 0}
+.main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;aspect-ratio:1;max-width:560px;width:100%;margin:0 auto}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.seat{cursor:pointer;outline:none}
+.seat circle.body{fill:var(--bg);stroke:var(--line);stroke-width:2.5;transition:fill .25s}
+.seat text{fill:var(--ink);text-anchor:middle;pointer-events:none}
+.seat.hungry circle.body{fill:var(--hun);stroke:var(--hunInk)}.seat.hungry text{fill:var(--hunInk)}
+.seat.eating circle.body{fill:var(--ink);stroke:var(--ink)}.seat.eating text{fill:var(--bg)}
+.seat:focus-visible circle.body,.seat:hover circle.body{stroke:var(--ink);stroke-width:4}
+.ring{fill:none;stroke:var(--ok);stroke-width:5;transform-box:fill-box;transform-origin:center;transform:rotate(-90deg)}
+.wring{fill:none;stroke:var(--hun);stroke-width:3;stroke-dasharray:6 5}
+.plate{fill:var(--bg);stroke:var(--line);stroke-width:2}.plate.on{fill:var(--ok);stroke:var(--ok)}
+.chop{stroke:var(--mute);stroke-width:5;stroke-linecap:round;transition:all .3s}
+.chop.held{stroke:var(--ink);stroke-width:7}
+.clab{fill:var(--mute);font-size:12px;font-weight:700;text-anchor:middle;dominant-baseline:middle}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 14px;border-radius:6px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg)}
+button.warn{border-color:#c62828;color:#c62828}
+button:disabled{opacity:.35;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:3px solid var(--hun);outline-offset:2px}
+.opts{display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin-bottom:16px;color:var(--mute)}
+.opts label{display:flex;gap:8px;align-items:center}
+input[type=range]{width:140px;accent-color:var(--ink)}input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.stat{background:var(--soft);border-radius:8px;padding:10px 12px}
+.stat b{display:block;font-size:clamp(22px,3vw,30px);line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--mute)}
+@media(max-width:480px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.row{margin-bottom:14px}.row .lab{font-size:13px;color:var(--mute);font-weight:700;margin-bottom:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:14px;padding:4px 10px;border-radius:999px;border:1.5px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip.busy{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.wait{background:var(--hun);color:var(--hunInk);border-color:var(--hun)}
+.empty{color:var(--mute);font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mute)}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.badge{font-weight:800;font-size:13px;padding:3px 9px;border-radius:4px;white-space:nowrap;border:1.5px solid var(--line)}
+.badge.hungry{background:var(--hun);color:var(--hunInk);border-color:var(--hun)}
+.badge.eating{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+td button{min-height:40px;padding:6px 10px;font-size:14px}
+.log{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px;font-size:14px}
+.log li{padding:6px 12px;border-bottom:1px solid var(--line);display:flex;gap:12px}
+.log li time{color:var(--mute);font-variant-numeric:tabular-nums;flex:none;width:52px;text-align:right}
+.log li.wait{background:color-mix(in srgb,var(--hun) 28%,transparent)}
+.log li.eat b,.log li.rel b{color:var(--ok)}
+.log li.muted{color:var(--mute)}
+.lowgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px}
+@media(max-width:900px){.lowgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}}
+@media(prefers-reduced-motion:reduce){.chop,.seat circle.body{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1>Dining Philosophers: shared chopsticks simulator</h1>
+  <p class="meta">Student ID <span class="id">523V0015</span> · Topic: Dining Philosophers (resource contention)</p>
+  <ol class="how">
+    <li>Click a philosopher (or <b>Make hungry</b>) to create a request. A philosopher needs <b>both</b> adjacent chopsticks to eat.</li>
+    <li>If either chopstick is held by a neighbour, the philosopher turns <b>yellow</b> and waits in the queue.</li>
+    <li>Eating takes a few seconds, then both chopsticks are returned and the next eligible waiter starts eating.</li>
+    <li><b>Test scenario</b> makes neighbours P1 and P2 hungry at the same moment; they share C2, so they must take turns.</li>
+  </ol>
+</header>
+
+<main class="band main">
+  <div class="fig"><svg id="tbl" viewBox="-215 -215 430 430" role="img" aria-label="Round table with five philosophers and five chopsticks"></svg></div>
+  <section>
+    <div class="ctrl">
+      <button class="pri" id="test">Test scenario: P1 + P2</button>
+      <button id="all">Make all hungry</button>
+      <button class="warn" id="reset">Restart</button>
+    </div>
+    <div class="opts">
+      <label>Eating time <input type="range" id="dur" min="2" max="12" step="1" value="6"> <b id="durv">6 s</b></label>
+      <label><input type="checkbox" id="auto"> Random requests</label>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sEat">0</b><span>eating now</span></div>
+      <div class="stat"><b id="sWait">0</b><span>waiting now</span></div>
+      <div class="stat"><b id="sMeals">0</b><span>meals finished</span></div>
+      <div class="stat"><b id="sMax">0.0s</b><span>longest wait</span></div>
+    </div>
+    <div class="row"><div class="lab">Waiting queue (arrival order)</div><div class="chips" id="queue"></div></div>
+    <div class="row"><div class="lab">Chopsticks (shared resources)</div><div class="chips" id="chops"></div></div>
+  </section>
+</main>
+
+<section class="band lowgrid">
+  <div>
+    <h2>Philosopher status</h2>
+    <table class="stack">
+      <thead><tr><th>Philosopher</th><th>State</th><th>Needs</th><th>Detail</th><th>Meals</th><th>Action</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div>
+    <h2>Event log</h2>
+    <ul class="log" id="log"></ul>
+  </div>
+</section>
+
+<script>
+{
+const N = 5, NS = 'http://www.w3.org/2000/svg';
+const $ = id => document.getElementById(id);
+const P = i => 'P' + (i + 1), C = j => 'C' + (j + 1);
+const L = i => i, R = i => (i + 1) % N;            // P(i) uses chopsticks i and i+1
+const ang = i => (-90 + i * 72) * Math.PI / 180;   // seat angle
+const chopAng = j => ang(j) - 36 * Math.PI / 180;  // chopstick j sits between P(j-1) and P(j)
+const xy = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
+const RING = 2 * Math.PI * 42;
+let S, logDirty = true;
+
+function init() {
+  S = { t0: performance.now(), q: [], ch: Array(N).fill(-1), log: [], meals: 0, maxWait: 0, nextAuto: 0,
+        ph: Array.from({ length: N }, () => ({ s: 'thinking', waitFrom: 0, end: 0, dur: 0, meals: 0 })) };
+  logDirty = true;
+}
+const now = () => (performance.now() - S.t0) / 1000;
+const eatSec = () => +$('dur').value;
+
+function log(msg, k = '') {
+  S.log.unshift({ t: now(), msg, k });
+  if (S.log.length > 120) S.log.pop();
+  logDirty = true;
+}
+
+function reason(i) {
+  const held = [L(i), R(i)].filter(c => S.ch[c] >= 0).map(c => `${C(c)} held by ${P(S.ch[c])}`);
+  return held.length ? held.join(', ') : 'about to eat';
+}
+
+function request(i) {
+  const p = S.ph[i];
+  if (p.s !== 'thinking') { log(`${P(i)} is already ${p.s}; extra request ignored`, 'muted'); render(); return; }
+  p.s = 'hungry'; p.waitFrom = now(); S.q.push(i);
+  log(`<b>${P(i)}</b> is hungry and requests ${C(L(i))} + ${C(R(i))}`, 'req');
+  schedule();
+  if (p.s === 'hungry') log(`<b>${P(i)}</b> must wait: ${reason(i)}`, 'wait');
+  render();
+}
+
+// Grant chopsticks to waiters in arrival order. Both are taken at once (no hold-and-wait), so no deadlock.
+function schedule() {
+  for (const i of [...S.q]) {
+    if (S.ch[L(i)] < 0 && S.ch[R(i)] < 0) {
+      const p = S.ph[i], w = now() - p.waitFrom;
+      S.ch[L(i)] = i; S.ch[R(i)] = i;
+      p.s = 'eating'; p.dur = eatSec(); p.end = now() + p.dur;
+      S.q = S.q.filter(x => x !== i);
+      S.maxWait = Math.max(S.maxWait, w);
+      log(`<b>${P(i)}</b> picks up ${C(L(i))} + ${C(R(i))} and starts eating (waited ${w.toFixed(1)}s)`, 'eat');
+    }
+  }
+}
+
+function tick() {
+  const t = now(); let freed = false;
+  S.ph.forEach((p, i) => {
+    if (p.s === 'eating' && t >= p.end) {
+      S.ch[L(i)] = -1; S.ch[R(i)] = -1;
+      p.s = 'thinking'; p.meals++; S.meals++; freed = true;
+      log(`<b>${P(i)}</b> finished and released ${C(L(i))} + ${C(R(i))}`, 'rel');
+    }
+  });
+  if (freed) schedule();
+  if ($('auto').checked && t >= S.nextAuto) {
+    const idle = S.ph.map((p, i) => p.s === 'thinking' ? i : -1).filter(i => i >= 0);
+    if (idle.length) request(idle[Math.floor(Math.random() * idle.length)]);
+    S.nextAuto = t + 1 + Math.random() * 1.5;
+  }
+  render();
+}
+
+// ---------- build static DOM once (so clicks never land on replaced nodes) ----------
+const svg = $('tbl'), el = (tag, attrs, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e); return e;
+};
+el('circle', { r: 120, fill: 'var(--soft)', stroke: 'var(--line)', 'stroke-width': 2 }, svg);
+const plates = [], chops = [], seats = [];
+for (let i = 0; i < N; i++) {
+  const [px, py] = xy(88, ang(i));
+  plates.push(el('circle', { cx: px, cy: py, r: 15, class: 'plate' }, svg));
+}
+for (let j = 0; j < N; j++) {
+  const [lx, ly] = xy(40, chopAng(j));
+  chops.push(el('line', { class: 'chop' }, svg));
+  el('text', { x: lx, y: ly, class: 'clab' }, svg).textContent = C(j);
+}
+for (let i = 0; i < N; i++) {
+  const [sx, sy] = xy(163, ang(i));
+  const g = el('g', { class: 'seat', transform: `translate(${sx} ${sy})`, tabindex: 0, role: 'button', 'aria-label': `Make ${P(i)} hungry` }, svg);
+  const wr = el('circle', { r: 42, class: 'wring' }, g);
+  const ring = el('circle', { r: 42, class: 'ring', 'stroke-dasharray': RING }, g);
+  el('circle', { r: 36, class: 'body' }, g);
+  const nm = el('text', { y: -6, 'font-size': 17, 'font-weight': 800 }, g); nm.textContent = P(i);
+  const st = el('text', { y: 11, 'font-size': 11, 'font-weight': 700 }, g);
+  const tm = el('text', { y: 24, 'font-size': 11 }, g);
+  g.addEventListener('click', () => request(i));
+  g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); request(i); } });
+  seats.push({ g, wr, ring, st, tm });
+}
+const rows = [];
+for (let i = 0; i < N; i++) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td><b>${P(i)}</b></td><td><span class="badge"></span></td><td>${C(L(i))} + ${C(R(i))}</td><td class="d"></td><td class="num m"></td><td><button>Make hungry</button></td>`;
+  tr.querySelector('button').addEventListener('click', () => request(i));
+  $('rows').appendChild(tr);
+  rows.push({ badge: tr.querySelector('.badge'), d: tr.querySelector('.d'), m: tr.querySelector('.m'), b: tr.querySelector('button') });
+}
+
+function render() {
+  const t = now();
+  S.ph.forEach((p, i) => {
+    const s = seats[i];
+    s.g.setAttribute('class', 'seat ' + p.s);
+    s.st.textContent = p.s.toUpperCase();
+    s.wr.style.display = p.s === 'hungry' ? '' : 'none';
+    s.ring.style.display = p.s === 'eating' ? '' : 'none';
+    let detail;
+    if (p.s === 'hungry') { s.tm.textContent = `wait ${(t - p.waitFrom).toFixed(1)}s`; detail = `Waiting ${(t - p.waitFrom).toFixed(1)}s: ${reason(i)}`; }
+    else if (p.s === 'eating') {
+      const left = Math.max(0, p.end - t);
+      s.tm.textContent = `${left.toFixed(1)}s left`;
+      s.ring.setAttribute('stroke-dashoffset', RING * (1 - left / p.dur));
+      detail = `Using ${C(L(i))} + ${C(R(i))}, ${left.toFixed(1)}s left`;
+    } else { s.tm.textContent = `meals ${p.meals}`; detail = 'Idle, holds nothing'; }
+    plates[i].setAttribute('class', 'plate' + (p.s === 'eating' ? ' on' : ''));
+    const r = rows[i];
+    r.badge.className = 'badge ' + p.s; r.badge.textContent = p.s[0].toUpperCase() + p.s.slice(1);
+    r.d.textContent = detail; r.m.textContent = p.meals; r.b.disabled = p.s !== 'thinking';
+  });
+  S.ch.forEach((o, j) => {
+    let a = chopAng(j), r1 = 58, r2 = 108;
+    if (o >= 0) { a += (o === j ? 1 : -1) * 18 * Math.PI / 180; r1 = 66; r2 = 114; }
+    const [x1, y1] = xy(r1, a), [x2, y2] = xy(r2, a);
+    Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => chops[j].setAttribute(k, v.toFixed(1)));
+    chops[j].setAttribute('class', 'chop' + (o >= 0 ? ' held' : ''));
+  });
+  $('chops').innerHTML = S.ch.map((o, j) => o >= 0 ? `<span class="chip busy">${C(j)}: ${P(o)}</span>` : `<span class="chip">${C(j)}: free</span>`).join('');
+  $('queue').innerHTML = S.q.length ? S.q.map((i, k) => `<span class="chip wait">${k + 1}. ${P(i)} · ${(t - S.ph[i].waitFrom).toFixed(1)}s</span>`).join('')
+                                    : '<span class="empty">No one is waiting</span>';
+  const cur = Math.max(S.maxWait, ...S.q.map(i => t - S.ph[i].waitFrom));
+  $('sEat').textContent = S.ph.filter(p => p.s === 'eating').length;
+  $('sWait').textContent = S.q.length;
+  $('sMeals').textContent = S.meals;
+  $('sMax').textContent = cur.toFixed(1) + 's';
+  if (logDirty) {
+    $('log').innerHTML = S.log.length ? S.log.map(e => `<li class="${e.k}"><time>${e.t.toFixed(1)}s</time><span>${e.msg}</span></li>`).join('')
+                                      : '<li class="muted"><time></time><span>No events yet. Click a philosopher to start.</span></li>';
+    logDirty = false;
+  }
+}
+
+$('test').addEventListener('click', () => { log('Test scenario: P1 and P2 become hungry at the same time', 'muted'); request(0); request(1); });
+$('all').addEventListener('click', () => { for (let i = 0; i < N; i++) if (S.ph[i].s === 'thinking') request(i); });
+$('dur').addEventListener('input', () => { $('durv').textContent = $('dur').value + ' s'; });
+$('reset').addEventListener('click', () => {
+  $('dur').value = 6; $('durv').textContent = '6 s'; $('auto').checked = false;
+  init(); log('Simulation restarted: everyone is thinking, all chopsticks are free', 'muted'); render();
+});
+
+init(); render();
+setInterval(tick, 100);
+}
+</script>
+</body>
+</html>
